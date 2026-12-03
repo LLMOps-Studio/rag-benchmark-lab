@@ -1,5 +1,4 @@
 import os
-import re
 import uuid
 from itertools import combinations
 from typing import Any
@@ -7,12 +6,14 @@ from typing import Any
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from llmops_common.observability.instrumentation import instrument_app
+from llmops_common.stats.proportions import wilson_score_interval
 from llmops_common.stats.significance import mcnemar_test
 from pydantic import BaseModel, Field
 
 from rag_benchmark_lab.benchmark import RAGBenchmarkRunner
 from rag_benchmark_lab.document_extraction import extract_text
 from rag_benchmark_lab.pipeline import RAGPipeline
+from rag_benchmark_lab.scoring import ScorerConfig, score
 
 app = FastAPI(
     title="RAG Benchmark Lab API",
@@ -53,6 +54,7 @@ class BatchEvalRequest(BaseModel):
     models: list[str] = Field(min_length=1)
     chunk_size: int = 300
     chunk_overlap: int = 30
+    scorer: ScorerConfig = Field(default_factory=ScorerConfig)
 
 
 @app.get("/health", summary="Health Check")
@@ -111,60 +113,52 @@ def run_benchmark(request: BenchmarkRequest) -> dict[str, Any]:
 
 
 def _run_single_model_batch(
-    pipeline: RAGPipeline, model: str, dataset: list[BatchDatasetItem]
+    pipeline: RAGPipeline,
+    model: str,
+    dataset: list[BatchDatasetItem],
+    scorer: ScorerConfig,
 ) -> dict[str, Any]:
     """
-    Runs the full golden dataset against one model and strictly calculates
-    'Format Penalty' based on Finwise Neuro-Symbolic Label Contracts.
+    Runs the full golden dataset against one model and scores every answer
+    with the configured scorer. The pass rate is reported with a Wilson
+    95% confidence interval, so the sample size is never lost.
     """
     results = []
-    format_violations = 0
+    failures = 0
     total_items = len(dataset)
 
     for item in dataset:
         output = pipeline.answer_query(query=item.query, model_name=model)
         actual_answer = output["answer"]
-
-        # --- FINWISE STRICT FORMAT ADHERENCE (LABEL CONTRACT) ---
-        is_format_valid = True
-        expected = item.expected_output.upper()
-
-        # Test A: Canonical Label Check (BULLISH, BEARISH, NEUTRAL)
-        if expected in ["BULLISH", "BEARISH", "NEUTRAL"]:
-            if expected not in actual_answer.upper():
-                is_format_valid = False
-
-        # Test B: Neuro-Symbolic Token Match (e.g., P_8_V_9) -- ensure the
-        # exact token format is present in the LLM's raw generation
-        elif re.search(r"P_[0-9]_V_[0-9]", expected) and expected not in actual_answer:
-            is_format_valid = False
-
-        if not is_format_valid:
-            format_violations += 1
+        passed = score(actual_answer, item.expected_output, scorer)
+        if not passed:
+            failures += 1
 
         results.append(
             {
                 "query": item.query,
                 "expected": item.expected_output,
                 "actual": actual_answer,
-                "format_valid": is_format_valid,
+                # "format_valid" is kept for the current UI; "passed" is the
+                # name going forward.
+                "passed": passed,
+                "format_valid": passed,
             }
         )
 
-    format_penalty_score = (
-        (format_violations / total_items) * 100 if total_items > 0 else 0.0
-    )
-    accuracy = 100.0 - format_penalty_score
-
-    return {
-        "metrics": {
-            "total_tested": total_items,
-            "format_violations": format_violations,
-            "strict_accuracy_percentage": accuracy,
-            "format_penalty_percentage": format_penalty_score,
-        },
-        "detailed_results": results,
+    failure_pct = (failures / total_items) * 100 if total_items > 0 else 0.0
+    metrics: dict[str, Any] = {
+        "scorer": scorer.name,
+        "total_tested": total_items,
+        "format_violations": failures,
+        "strict_accuracy_percentage": 100.0 - failure_pct,
+        "format_penalty_percentage": failure_pct,
     }
+    if total_items > 0:
+        ci = wilson_score_interval(total_items - failures, total_items)
+        metrics["pass_rate_ci95"] = {"lower": ci.lower, "upper": ci.upper}
+
+    return {"metrics": metrics, "detailed_results": results}
 
 
 @app.post("/batch-evaluate", summary="Run Golden Dataset Regression Test")
@@ -172,8 +166,9 @@ def run_batch_evaluation(request: BatchEvalRequest) -> dict[str, Any]:
     """
     Executes a batch of queries against the RAG pipeline for one or more
     models (all against the same ingested knowledge base, so results are
-    paired item-for-item across models), then reports a McNemar comparison
-    between every pair of models on their format-compliance results.
+    paired item-for-item across models), scores every answer with the
+    configured scorer, then reports a McNemar comparison between every pair
+    of models on their pass/fail results.
     """
     try:
         # 1. Initialize isolated collection for this specific batch run
@@ -189,23 +184,23 @@ def run_batch_evaluation(request: BatchEvalRequest) -> dict[str, Any]:
 
         # 3. Run the full dataset against each model
         results_by_model: dict[str, Any] = {}
-        format_valid_by_model: dict[str, list[bool]] = {}
+        passed_by_model: dict[str, list[bool]] = {}
         for model in request.models:
-            model_result = _run_single_model_batch(pipeline, model, request.dataset)
+            model_result = _run_single_model_batch(
+                pipeline, model, request.dataset, request.scorer
+            )
             results_by_model[model] = model_result
-            format_valid_by_model[model] = [
-                item["format_valid"] for item in model_result["detailed_results"]
+            passed_by_model[model] = [
+                item["passed"] for item in model_result["detailed_results"]
             ]
 
         # 4. Paired McNemar comparison between every pair of models, on the
-        # same (item-aligned) format-compliance results -- an
+        # same (item-aligned) pass/fail results -- an
         # independent-samples test would be wrong here since every model
         # answers the exact same dataset.
         comparisons = []
         for model_a, model_b in combinations(request.models, 2):
-            result = mcnemar_test(
-                format_valid_by_model[model_a], format_valid_by_model[model_b]
-            )
+            result = mcnemar_test(passed_by_model[model_a], passed_by_model[model_b])
             comparisons.append(
                 {
                     "model_a": model_a,

@@ -38,11 +38,11 @@ def test_extracts_real_pdf_text():
 
     buf = io.BytesIO()
     c = canvas.Canvas(buf)
-    c.drawString(100, 750, "Finwise Scribe technical documentation.")
+    c.drawString(100, 750, "Acme Widget technical documentation.")
     c.save()
 
     text = extract_text("doc.pdf", buf.getvalue())
-    assert "Finwise Scribe" in text
+    assert "Acme Widget" in text
 
 
 def test_rejects_pdf_with_no_extractable_text():

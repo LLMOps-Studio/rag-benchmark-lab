@@ -1,0 +1,16 @@
+Dataset notice
+==============
+
+data/benchmark/golden_dataset.json is a sample derived from the
+SQuAD 2.0 development set (Rajpurkar, Jia and Liang, 2018,
+"Know What You Don't Know: Unanswerable Questions for SQuAD",
+https://rajpurkar.github.io/SQuAD-explorer/). The passages come from
+English Wikipedia.
+
+SQuAD 2.0 is licensed under the Creative Commons Attribution-ShareAlike
+4.0 International licence (CC BY-SA 4.0). The sample in this folder is
+distributed under the same licence. Changes: a subset of items was
+selected and reformatted by scripts/prepare_squad.py.
+
+The MIT licence of this repository applies to the code only, not to the
+files in this folder.

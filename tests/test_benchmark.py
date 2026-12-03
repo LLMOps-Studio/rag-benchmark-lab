@@ -67,3 +67,13 @@ def test_run_grid_benchmark_success(mock_log_metric, mock_pipeline, mock_runner)
     # Verify trace control boundaries were called cleanly
     mock_runner.logger.start_trace.assert_called_once()
     mock_runner.logger.end_trace.assert_called_once()
+
+
+def test_percentile_interpolates_and_handles_edges():
+    from rag_benchmark_lab.benchmark import percentile
+
+    values = [0.1, 0.2, 0.3, 0.4, 1.0]
+    assert percentile(values, 50) == 0.3
+    assert abs(percentile(values, 95) - 0.88) < 1e-9
+    assert percentile([], 95) == 0.0
+    assert percentile([2.0], 99) == 2.0
