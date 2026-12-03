@@ -11,10 +11,25 @@ from llmops_common.utils.timer import timing_context
 from rag_benchmark_lab.pipeline import RAGPipeline
 
 
+def percentile(values: list[float], q: float) -> float:
+    """Return the q-th percentile (0-100) with linear interpolation.
+
+    Latency is reported as percentiles, not as a mean: one slow query moves
+    a mean a lot, while p50 and p95 show what users actually see.
+    """
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    rank = (len(ordered) - 1) * q / 100
+    low = int(rank)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
+
+
 class RAGBenchmarkRunner:
     """
     Automates the evaluation of various RAG configurations.
-    Computes average latency, faithfulness, and relevance, then logs them to MLflow.
+    Computes latency percentiles (p50/p95/p99), average faithfulness, and relevance, then logs them to MLflow.
     """
 
     def __init__(self, experiment_name: str = "RAG_Optimization_Lab"):
@@ -66,7 +81,7 @@ class RAGBenchmarkRunner:
                             chunk_overlap=chunk_overlap,
                         )
 
-                        total_latency = 0.0
+                        latencies: list[float] = []
                         total_faithfulness = 0.0
                         total_relevance = 0.0
                         total_tps = 0.0
@@ -84,8 +99,7 @@ class RAGBenchmarkRunner:
                                     query=query, model_name=model_name
                                 )
 
-                            latency = timer["elapsed"]
-                            total_latency += latency
+                            latencies.append(timer["elapsed"])
 
                             # Safely extract hardware telemetry if provided by Ollama/Pipeline
                             meta = output.get("meta", {})
@@ -114,7 +128,9 @@ class RAGBenchmarkRunner:
                             total_faithfulness += faithfulness
                             total_relevance += relevance
 
-                        avg_latency = total_latency / query_count
+                        latency_p50 = percentile(latencies, 50)
+                        latency_p95 = percentile(latencies, 95)
+                        latency_p99 = percentile(latencies, 99)
                         avg_faithfulness = total_faithfulness / query_count
                         avg_relevance = total_relevance / query_count
                         avg_tps = total_tps / query_count
@@ -123,7 +139,10 @@ class RAGBenchmarkRunner:
                         vram_used = self.get_vram_usage_mb()
 
                         # --- MLFLOW LOGGING BLOCK ---
-                        mlflow.log_metric("avg_latency_seconds", avg_latency)
+                        mlflow.log_metric("latency_p50_seconds", latency_p50)
+                        mlflow.log_metric("latency_p95_seconds", latency_p95)
+                        mlflow.log_metric("latency_p99_seconds", latency_p99)
+                        mlflow.log_metric("latency_n", len(latencies))
                         mlflow.log_metric("avg_faithfulness_score", avg_faithfulness)
                         mlflow.log_metric("avg_relevance_score", avg_relevance)
                         mlflow.log_metric("avg_tps", avg_tps)
@@ -138,7 +157,14 @@ class RAGBenchmarkRunner:
                                 "chunk_size": chunk_size,
                                 "chunk_overlap": chunk_overlap,
                                 "model": model_name,
-                                "avg_latency": avg_latency,
+                                "latency_p50": latency_p50,
+                                "latency_p95": latency_p95,
+                                "latency_p99": latency_p99,
+                                "latency_n": len(latencies),
+                                # Deprecated: kept only for the current UI and
+                                # the Streamlit app. Both move to the
+                                # percentiles above, then this key goes.
+                                "avg_latency": sum(latencies) / len(latencies),
                                 "avg_faithfulness": avg_faithfulness,
                                 "avg_relevance": avg_relevance,
                                 "vram_mb": vram_used,

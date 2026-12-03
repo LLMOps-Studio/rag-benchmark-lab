@@ -36,7 +36,7 @@ Each grid cell (`chunk_size` × `chunk_overlap` × `model`) becomes its own isol
 | Endpoint | Purpose |
 |---|---|
 | `POST /benchmark` | Grid search over chunking/model combinations against ad-hoc test queries — exploratory tuning |
-| `POST /batch-evaluate` | Regression test against a fixed **golden dataset** (`data/benchmark/golden_dataset.json`, sourced from SQuAD v2.0 via `scripts/prepare_squad.py`), scoring **strict format adherence** against the Finwise neuro-symbolic label contract in addition to standard RAG metrics — this is the CI-style regression check |
+| `POST /batch-evaluate` | Regression test against a fixed **golden dataset** (`data/benchmark/golden_dataset.json`, sourced from SQuAD v2.0 via `scripts/prepare_squad.py`), scores every answer with a configurable scorer (`contains`, `exact`, `label_set`, `regex`, `json_field`) and reports the pass rate with a Wilson 95% CI plus paired McNemar tests between models — this is the CI-style regression check |
 
 ## Quick Start
 
@@ -64,7 +64,11 @@ Interact with it either directly via `curl`/the API docs at `http://localhost:80
 
 - **LLM Provider**: swap Ollama for a cloud endpoint via `llmops_common.client.factory.get_llm_client` / `BaseLLMClient`.
 - **Vector store**: `RAGPipeline` wraps `ChromaClient`; swapping to FAISS or Qdrant means implementing the same thin interface.
-- **Label contract**: the format-penalty check in `/batch-evaluate` is currently tuned to Finwise's `P_x_V_y` decile-token contract — generalize `BatchEvalRequest`'s validation logic to reuse this lab's grid-search machinery for other structured-output contracts.
+- **Scorers**: add a scorer in `rag_benchmark_lab/scoring.py` and its name to `ScorerName`; `/batch-evaluate` selects it per request via `scorer.name`.
+
+## Dataset Licence
+
+`data/benchmark/golden_dataset.json` contains text from SQuAD v2.0 (Wikipedia). It is licensed under CC BY-SA 4.0, not under this repository's MIT licence. See [`data/LICENSE`](data/LICENSE) and [`data/NOTICE`](data/NOTICE).
 
 ## Known Limitations
 

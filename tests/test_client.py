@@ -87,11 +87,11 @@ def test_benchmark_pipeline_failure_returns_500(mock_runner_cls):
 
 
 @patch("rag_benchmark_lab.api.RAGPipeline")
-def test_batch_evaluate_computes_format_penalty(mock_pipeline_cls):
+def test_batch_evaluate_computes_pass_rate(mock_pipeline_cls):
     mock_pipeline = MagicMock()
     mock_pipeline.answer_query.side_effect = [
-        {"answer": "The signal is BULLISH based on the data."},
-        {"answer": "I'm not sure, maybe positive?"},
+        {"answer": "The request is APPROVED under the policy."},
+        {"answer": "I am not sure, it depends."},
     ]
     mock_pipeline_cls.return_value = mock_pipeline
 
@@ -100,8 +100,8 @@ def test_batch_evaluate_computes_format_penalty(mock_pipeline_cls):
         json={
             "raw_text": "some knowledge base",
             "dataset": [
-                {"query": "q1", "expected_output": "BULLISH"},
-                {"query": "q2", "expected_output": "BEARISH"},
+                {"query": "q1", "expected_output": "APPROVED"},
+                {"query": "q2", "expected_output": "REJECTED"},
             ],
             "models": ["phi3:latest"],
         },
@@ -123,10 +123,10 @@ def test_batch_evaluate_multi_model_reports_pairwise_comparison(mock_pipeline_cl
     # phi3 gets both items right; qwen gets only the first right -- one
     # discordant pair between the two models.
     mock_pipeline.answer_query.side_effect = [
-        {"answer": "The signal is BULLISH based on the data."},  # phi3, q1
-        {"answer": "The signal is BEARISH based on the data."},  # phi3, q2
-        {"answer": "The signal is BULLISH based on the data."},  # qwen, q1
-        {"answer": "I'm not sure, maybe positive?"},  # qwen, q2
+        {"answer": "The request is APPROVED under the policy."},  # phi3, q1
+        {"answer": "The request is REJECTED under the policy."},  # phi3, q2
+        {"answer": "The request is APPROVED under the policy."},  # qwen, q1
+        {"answer": "I am not sure, it depends."},  # qwen, q2
     ]
     mock_pipeline_cls.return_value = mock_pipeline
 
@@ -135,8 +135,8 @@ def test_batch_evaluate_multi_model_reports_pairwise_comparison(mock_pipeline_cl
         json={
             "raw_text": "some knowledge base",
             "dataset": [
-                {"query": "q1", "expected_output": "BULLISH"},
-                {"query": "q2", "expected_output": "BEARISH"},
+                {"query": "q1", "expected_output": "APPROVED"},
+                {"query": "q2", "expected_output": "REJECTED"},
             ],
             "models": ["phi3:latest", "qwen2.5:3b"],
         },
@@ -167,7 +167,7 @@ def test_batch_evaluate_requires_at_least_one_model():
         "/batch-evaluate",
         json={
             "raw_text": "some knowledge base",
-            "dataset": [{"query": "q1", "expected_output": "BULLISH"}],
+            "dataset": [{"query": "q1", "expected_output": "APPROVED"}],
             "models": [],
         },
     )
@@ -179,3 +179,47 @@ def test_metrics_endpoint_exposes_prometheus_data():
     response = client.get("/metrics")
     assert response.status_code == 200
     assert b"http_requests_total" in response.content
+
+
+@patch("rag_benchmark_lab.api.RAGPipeline")
+def test_batch_evaluate_uses_configured_scorer_and_reports_ci(mock_pipeline_cls):
+    mock_pipeline = MagicMock()
+    mock_pipeline.answer_query.side_effect = [
+        {"answer": '{"intent": "refund", "confidence": 0.9}'},
+        {"answer": '{"intent": "order_status"}'},
+    ]
+    mock_pipeline_cls.return_value = mock_pipeline
+
+    response = client.post(
+        "/batch-evaluate",
+        json={
+            "raw_text": "some knowledge base",
+            "dataset": [
+                {"query": "q1", "expected_output": "refund"},
+                {"query": "q2", "expected_output": "refund"},
+            ],
+            "models": ["phi3:latest"],
+            "scorer": {"name": "json_field", "field": "intent"},
+        },
+    )
+
+    assert response.status_code == 200
+    metrics = response.json()["results_by_model"]["phi3:latest"]["metrics"]
+    assert metrics["scorer"] == "json_field"
+    assert metrics["format_violations"] == 1
+    ci = metrics["pass_rate_ci95"]
+    assert 0.0 <= ci["lower"] < 0.5 < ci["upper"] <= 1.0
+
+
+def test_batch_evaluate_rejects_label_set_without_labels():
+    response = client.post(
+        "/batch-evaluate",
+        json={
+            "raw_text": "kb",
+            "dataset": [{"query": "q1", "expected_output": "APPROVED"}],
+            "models": ["phi3:latest"],
+            "scorer": {"name": "label_set"},
+        },
+    )
+
+    assert response.status_code == 422
