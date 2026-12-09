@@ -39,7 +39,7 @@ def test_run_grid_benchmark_success(mock_log_metric, mock_pipeline, mock_runner)
         "query": "What is MLOps?",
         "answer": "MLOps handles deployment.",
     }
-    mock_pipeline.return_value = pipeline_instance
+    mock_pipeline.for_corpus.return_value = pipeline_instance
 
     # Setup evaluator return metrics
     mock_runner.evaluator.evaluate_faithfulness.return_value = 1.0

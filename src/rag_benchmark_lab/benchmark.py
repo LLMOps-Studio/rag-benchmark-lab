@@ -1,5 +1,4 @@
 import subprocess
-import uuid
 from typing import Any
 
 import mlflow
@@ -72,8 +71,9 @@ class RAGBenchmarkRunner:
                     for chunk_overlap in chunk_overlaps:
 
                         # 1. ETL & Data Prep
-                        unique_collection = f"test_coll_{uuid.uuid4().hex[:8]}"
-                        pipeline = RAGPipeline(collection_name=unique_collection)
+                        pipeline = RAGPipeline.for_corpus(
+                            raw_text, chunk_size, chunk_overlap
+                        )
 
                         pipeline.ingest_documents(
                             raw_text=raw_text,

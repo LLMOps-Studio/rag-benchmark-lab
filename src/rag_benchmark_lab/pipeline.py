@@ -1,3 +1,4 @@
+import hashlib
 from typing import Any
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -9,23 +10,48 @@ class RAGPipeline:
     """
     Configurable RAG Pipeline to test different chunking strategies locally.
     Uses shared llmops-common SDK components.
+
+    for_corpus() names the collection after the sha256 of the text and the
+    chunk settings. The same text with the same settings then uses the
+    chunks of an earlier run and does not embed them again.
     """
 
-    def __init__(self, collection_name: str = "rag_benchmark"):
+    def __init__(self, collection_name: str = "rag_benchmark", reuse: bool = False):
         self.chroma = ChromaClient()
         self.ollama = OllamaClient()
         self.collection_name = collection_name
+        self.reuse = reuse
 
-        # Ensure a clean slate for each independent pipeline configuration
-        # run -- fails harmlessly if the collection doesn't exist yet.
-        try:
-            self.chroma.client.delete_collection(name=collection_name)
-        except Exception:  # noqa: BLE001, S110
-            pass
+        if not reuse:
+            # A clean slate -- fails harmlessly if the collection does not
+            # exist yet.
+            try:
+                self.chroma.client.delete_collection(name=collection_name)
+            except Exception:  # noqa: BLE001, S110
+                pass
         self.collection = self.chroma.get_or_create_collection(collection_name)
 
+    @classmethod
+    def for_corpus(
+        cls, raw_text: str, chunk_size: int, chunk_overlap: int
+    ) -> "RAGPipeline":
+        """A pipeline on the collection of this text and these chunk settings."""
+        return cls(cls.collection_for(raw_text, chunk_size, chunk_overlap), reuse=True)
+
+    @staticmethod
+    def collection_for(raw_text: str, chunk_size: int, chunk_overlap: int) -> str:
+        sha = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
+        return f"kb_{sha[:16]}_{chunk_size}_{chunk_overlap}"
+
     def ingest_documents(self, raw_text: str, chunk_size: int, chunk_overlap: int):
-        """Splits text based on parameters and loads them into ChromaDB."""
+        """Splits text based on parameters and loads them into ChromaDB.
+
+        A reused collection that has chunks already is not loaded again.
+        """
+        if self.reuse:
+            count = self.collection.count()
+            if count > 0:
+                return count
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,

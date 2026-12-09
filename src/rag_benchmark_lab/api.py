@@ -1,5 +1,4 @@
 import os
-import uuid
 from itertools import combinations
 from typing import Any
 
@@ -182,9 +181,10 @@ def run_batch_evaluation(request: BatchEvalRequest) -> dict[str, Any]:
     of models on their pass/fail results.
     """
     try:
-        # 1. Initialize isolated collection for this specific batch run
-        unique_collection = f"batch_{uuid.uuid4().hex[:8]}"
-        pipeline = RAGPipeline(collection_name=unique_collection)
+        # 1. The collection of this knowledge base and chunk settings
+        pipeline = RAGPipeline.for_corpus(
+            request.raw_text, request.chunk_size, request.chunk_overlap
+        )
 
         # 2. Ingest the golden knowledge base once, shared across all models
         pipeline.ingest_documents(
