@@ -28,6 +28,7 @@ flowchart LR
 Each grid cell (`chunk_size` × `chunk_overlap` × `model`) reads the ChromaDB collection of its text and chunk settings. The collection name comes from the sha256 of the text, `chunk_size` and `chunk_overlap`: runs do not mix contexts, and a second run on the same text and settings does not embed the chunks again. The report gives:
 
 - **Quality**: `avg_faithfulness`, `avg_relevance` (via `llmops_common.eval.evaluator.LLMEvaluator`)
+- **Judge**: `judge_model`, `judge_calls`, `judge_latency_p50`, `judge_latency_p95`, `judge_prompt_tokens`, `judge_completion_tokens`. Send `judge_model` with `/benchmark` to choose the judge; without it the lab uses the default model. The judge figures are a cost of the evaluation, apart from the model under test.
 - **Hardware profiling**: `avg_tps` (tokens/sec, derived from Ollama's `eval_count` / `eval_duration`), `avg_ttft_ms` (time-to-first-token, from `prompt_eval_duration`), and `vram_mb` (via `nvidia-smi`)
 - **Contract fields**: `context` / `response` from the run's last query, so downstream DAG nodes (e.g. `FaithfulnessRelevanceScorerNode` in LLMOps Studio) have real content to re-score rather than empty strings
 
