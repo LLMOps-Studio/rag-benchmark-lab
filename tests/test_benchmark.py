@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from llmops_common.eval.models import JudgeUsage
 
 from rag_benchmark_lab.benchmark import RAGBenchmarkRunner
 
@@ -19,7 +20,6 @@ def mock_runner():
             return_value=None,
         ),
     ):
-
         runner = RAGBenchmarkRunner(experiment_name="test_exp")
         runner.logger = MagicMock()
         runner.evaluator = MagicMock()
@@ -44,6 +44,13 @@ def test_run_grid_benchmark_success(mock_log_metric, mock_pipeline, mock_runner)
     # Setup evaluator return metrics
     mock_runner.evaluator.evaluate_faithfulness.return_value = 1.0
     mock_runner.evaluator.evaluate_relevance.return_value = 0.8
+    mock_runner.evaluator.reset_usage.return_value = JudgeUsage(
+        model="judge:1b",
+        calls=2,
+        latencies_s=[0.4, 0.6],
+        prompt_tokens=300,
+        completion_tokens=20,
+    )
 
     # Inputs
     sample_text = "MLOps context data snippet."
@@ -63,6 +70,10 @@ def test_run_grid_benchmark_success(mock_log_metric, mock_pipeline, mock_runner)
     assert summaries[0]["chunk_size"] == 200
     assert summaries[0]["avg_faithfulness"] == 1.0
     assert summaries[0]["avg_relevance"] == 0.8
+    assert summaries[0]["judge_model"] == "judge:1b"
+    assert summaries[0]["judge_calls"] == 2
+    assert summaries[0]["judge_latency_p50"] == pytest.approx(0.5)
+    assert summaries[0]["judge_prompt_tokens"] == 300
 
     # Verify trace control boundaries were called cleanly
     mock_runner.logger.start_trace.assert_called_once()

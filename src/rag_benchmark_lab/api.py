@@ -43,6 +43,8 @@ class BenchmarkRequest(BaseModel):
     chunk_sizes: list[int]
     chunk_overlaps: list[int]
     models: list[str]
+    # Scores faithfulness and relevance; empty: the default model.
+    judge_model: str | None = None
 
 
 class BatchDatasetItem(BaseModel):
@@ -97,7 +99,10 @@ def run_benchmark(request: BenchmarkRequest) -> dict[str, Any]:
     evaluating Faithfulness and Relevance via the LLM-as-a-judge.
     """
     try:
-        runner = RAGBenchmarkRunner(experiment_name=request.experiment_name)
+        runner = RAGBenchmarkRunner(
+            experiment_name=request.experiment_name,
+            judge_model=request.judge_model,
+        )
 
         results = runner.run_grid_benchmark(
             raw_text=request.raw_text,

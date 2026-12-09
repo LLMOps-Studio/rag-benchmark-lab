@@ -59,6 +59,7 @@ def test_benchmark_success(mock_runner_cls):
             "chunk_sizes": [200],
             "chunk_overlaps": [20],
             "models": ["phi3:latest"],
+            "judge_model": "judge:1b",
         },
     )
 
@@ -68,7 +69,9 @@ def test_benchmark_success(mock_runner_cls):
     assert data["results"][0]["avg_faithfulness"] == 1.0
     assert data["results"][0]["pareto"] is True
     assert data["best_run"] == "chunk_200_overlap_20_phi3"
-    mock_runner_cls.assert_called_once_with(experiment_name="test_exp")
+    mock_runner_cls.assert_called_once_with(
+        experiment_name="test_exp", judge_model="judge:1b"
+    )
 
 
 def test_extract_document_refuses_a_file_over_the_limit(monkeypatch):

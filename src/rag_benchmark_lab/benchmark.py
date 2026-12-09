@@ -4,6 +4,7 @@ from typing import Any
 import mlflow
 from llmops_common.client.ollama_client import OllamaClient
 from llmops_common.eval.evaluator import LLMEvaluator
+from llmops_common.eval.models import JudgeUsage
 from llmops_common.logging.mlflow_logger import MLflowLogger
 from llmops_common.utils.timer import timing_context
 
@@ -31,10 +32,30 @@ class RAGBenchmarkRunner:
     Computes latency percentiles (p50/p95/p99), average faithfulness, and relevance, then logs them to MLflow.
     """
 
-    def __init__(self, experiment_name: str = "RAG_Optimization_Lab"):
+    def __init__(
+        self,
+        experiment_name: str = "RAG_Optimization_Lab",
+        judge_model: str | None = None,
+    ):
         self.logger = MLflowLogger(experiment_name=experiment_name)
         self.ollama_client = OllamaClient()
-        self.evaluator = LLMEvaluator(client=self.ollama_client)
+        # judge_model None: the default model of the settings.
+        self.evaluator = LLMEvaluator(
+            client=self.ollama_client, judge_model=judge_model
+        )
+
+    @staticmethod
+    def judge_summary(usage: JudgeUsage) -> dict[str, Any]:
+        """Calls, time and tokens of the judge model of one configuration."""
+        latencies = usage.latencies_s
+        return {
+            "judge_model": usage.model,
+            "judge_calls": usage.calls,
+            "judge_latency_p50": percentile(latencies, 50) if latencies else None,
+            "judge_latency_p95": percentile(latencies, 95) if latencies else None,
+            "judge_prompt_tokens": usage.prompt_tokens,
+            "judge_completion_tokens": usage.completion_tokens,
+        }
 
     def get_vram_usage_mb(self) -> float:
         """It turns instant VRAM usage on NVIDIA GPU to MB."""
@@ -69,7 +90,6 @@ class RAGBenchmarkRunner:
             try:
                 for chunk_size in chunk_sizes:
                     for chunk_overlap in chunk_overlaps:
-
                         # 1. ETL & Data Prep
                         pipeline = RAGPipeline.for_corpus(
                             raw_text, chunk_size, chunk_overlap
@@ -89,6 +109,7 @@ class RAGBenchmarkRunner:
                         query_count = len(test_queries)
 
                         # 2. Inference & Evaluation
+                        self.evaluator.reset_usage()
                         run_name = f"chunk_{chunk_size}_overlap_{chunk_overlap}_{model_name.split(':')[0]}"
                         self.logger.start_trace(run_name=run_name)
 
@@ -135,6 +156,7 @@ class RAGBenchmarkRunner:
                         avg_relevance = total_relevance / query_count
                         avg_tps = total_tps / query_count
                         avg_ttft = total_ttft / query_count
+                        judge = self.judge_summary(self.evaluator.reset_usage())
 
                         vram_used = self.get_vram_usage_mb()
 
@@ -164,6 +186,9 @@ class RAGBenchmarkRunner:
                                 "avg_faithfulness": avg_faithfulness,
                                 "avg_relevance": avg_relevance,
                                 "vram_mb": vram_used,
+                                # The judge is a cost of the evaluation, apart
+                                # from the model under test.
+                                **judge,
                                 # NOTE: previously omitted -> every downstream consumer
                                 # (e.g. FaithfulnessRelevanceScorerNode in llmops-studio) always
                                 # received empty context/response strings. We surface the last
