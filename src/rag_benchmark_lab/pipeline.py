@@ -65,19 +65,21 @@ class RAGPipeline:
         )
         return len(chunks)
 
+    def retrieve(self, query: str, n_results: int = 2) -> list[str]:
+        """The chunks of the collection nearest to ``query``, best first."""
+        found = self.chroma.query_documents(
+            collection_name=self.collection_name,
+            query_texts=[query],
+            n_results=n_results,
+        )
+        return list(found.get("documents", [[]])[0])
+
     def answer_query(
         self, query: str, model_name: str, n_results: int = 2
     ) -> dict[str, Any]:
         """Retrieves context from ChromaDB and synthesizes an answer via Ollama."""
         # 1. Retrieve relevant chunks
-        retrieval_results = self.chroma.query_documents(
-            collection_name=self.collection_name,
-            query_texts=[query],
-            n_results=n_results,
-        )
-
-        retrieved_chunks = retrieval_results.get("documents", [[]])[0]
-        context = " ".join(retrieved_chunks)
+        context = " ".join(self.retrieve(query, n_results))
 
         # 2. Construct the prompt
         system_prompt = f"Context: {context}\n\nQuery: {query}\n\nAnswer the query strictly using the context:"

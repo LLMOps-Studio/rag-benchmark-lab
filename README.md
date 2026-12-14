@@ -38,6 +38,7 @@ Each grid cell (`chunk_size` × `chunk_overlap` × `model`) reads the ChromaDB c
 |---|---|
 | `POST /benchmark` | Grid search over chunking/model combinations against ad-hoc test queries — exploratory tuning |
 | `POST /batch-evaluate` | Regression test against a fixed **golden dataset** (`data/benchmark/golden_dataset.json`, sourced from SQuAD v2.0 via `scripts/prepare_squad.py`), scores every answer with a configurable scorer (`contains`, `exact`, `label_set`, `regex`, `json_field`) and reports the pass rate with a Wilson 95% CI plus paired McNemar tests between models — this is the CI-style regression check |
+| `POST /retrieve` | The retrieval step alone: for each query, the `top_k` nearest chunks of the text. The collection of the text and chunk settings is made once and reused. The `retrieve` node of LLMOps Studio uses it to put a context into each dataset item. |
 
 ## Quick Start
 

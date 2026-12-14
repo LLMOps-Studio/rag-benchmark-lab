@@ -60,3 +60,53 @@ class TestReuse:
         RAGPipeline("scratch")
 
         chroma.client.delete_collection.assert_called_once_with(name="scratch")
+
+
+class TestRetrieve:
+    def test_retrieve_gives_the_chunks_of_the_query(self, chroma):
+        chroma.query_documents.return_value = {"documents": [["a", "b"]]}
+
+        pipeline = RAGPipeline.for_corpus("kb", 300, 30)
+
+        assert pipeline.retrieve("what?", 2) == ["a", "b"]
+        chroma.query_documents.assert_called_once_with(
+            collection_name=pipeline.collection_name, query_texts=["what?"], n_results=2
+        )
+
+
+class TestRetrieveApi:
+    def test_each_query_gets_its_chunks(self, chroma):
+        from fastapi.testclient import TestClient
+
+        from rag_benchmark_lab.api import app
+
+        chroma.get_or_create_collection.return_value.count.return_value = 3
+        chroma.query_documents.return_value = {"documents": [["refunds take 14 days"]]}
+
+        response = TestClient(app).post(
+            "/retrieve",
+            json={"raw_text": "kb " * 100, "queries": ["q1", "q2"], "top_k": 1},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert [row["query"] for row in body["results"]] == ["q1", "q2"]
+        assert body["results"][0]["chunks"] == ["refunds take 14 days"]
+        assert body["collection"].startswith("kb_")
+
+    def test_overlap_not_less_than_size_is_refused(self, chroma):
+        from fastapi.testclient import TestClient
+
+        from rag_benchmark_lab.api import app
+
+        response = TestClient(app).post(
+            "/retrieve",
+            json={
+                "raw_text": "kb",
+                "queries": ["q"],
+                "chunk_size": 100,
+                "chunk_overlap": 100,
+            },
+        )
+
+        assert response.status_code == 422
