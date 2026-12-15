@@ -2,7 +2,7 @@ import subprocess
 import uuid
 from typing import Any
 
-import mlflow  # EKSİK IMPORT EKLENDİ
+import mlflow
 from llmops_common.client.ollama_client import OllamaClient
 from llmops_common.eval.evaluator import LLMEvaluator
 from llmops_common.logging.mlflow_logger import MLflowLogger
@@ -161,10 +161,6 @@ class RAGBenchmarkRunner:
                                 "latency_p95": latency_p95,
                                 "latency_p99": latency_p99,
                                 "latency_n": len(latencies),
-                                # Deprecated: kept only for the current UI and
-                                # the Streamlit app. Both move to the
-                                # percentiles above, then this key goes.
-                                "avg_latency": sum(latencies) / len(latencies),
                                 "avg_faithfulness": avg_faithfulness,
                                 "avg_relevance": avg_relevance,
                                 "vram_mb": vram_used,

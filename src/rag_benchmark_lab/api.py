@@ -6,14 +6,18 @@ from typing import Any
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from llmops_common.observability.instrumentation import instrument_app
-from llmops_common.stats.proportions import wilson_score_interval
-from llmops_common.stats.significance import mcnemar_test
+from llmops_common.stats.proportions import WilsonScore
+from llmops_common.stats.significance import McNemarTest
 from pydantic import BaseModel, Field
 
 from rag_benchmark_lab.benchmark import RAGBenchmarkRunner
 from rag_benchmark_lab.document_extraction import extract_text
 from rag_benchmark_lab.pipeline import RAGPipeline
 from rag_benchmark_lab.scoring import ScorerConfig, score
+from rag_benchmark_lab.tradeoff import TradeOff
+
+# Knowledge-base uploads larger than this are refused (413).
+MAX_UPLOAD_BYTES = 10_000_000
 
 app = FastAPI(
     title="RAG Benchmark Lab API",
@@ -70,7 +74,12 @@ async def extract_document(
     """Extracts plain text from an uploaded .txt/.md/.pdf file so it can be
     used as `raw_text` for /benchmark or /batch-evaluate, instead of
     requiring the knowledge base to be hand-typed into a textarea."""
-    content = await file.read()
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"The file is larger than {MAX_UPLOAD_BYTES // 1_000_000} MB.",
+        )
     try:
         text = extract_text(filename=file.filename or "", content=content)
     except ValueError as e:
@@ -102,6 +111,8 @@ def run_benchmark(request: BenchmarkRequest) -> dict[str, Any]:
         return {
             "status": "success",
             "experiment_name": request.experiment_name,
+            # Each row has "quality" and "pareto" for the trade-off chart.
+            "best_run": TradeOff.mark(results),
             "results": results,
         }
     # Any failure in the grid search (LLM error, chroma error, etc.) should
@@ -155,7 +166,7 @@ def _run_single_model_batch(
         "format_penalty_percentage": failure_pct,
     }
     if total_items > 0:
-        ci = wilson_score_interval(total_items - failures, total_items)
+        ci = WilsonScore.interval(total_items - failures, total_items)
         metrics["pass_rate_ci95"] = {"lower": ci.lower, "upper": ci.upper}
 
     return {"metrics": metrics, "detailed_results": results}
@@ -200,7 +211,9 @@ def run_batch_evaluation(request: BatchEvalRequest) -> dict[str, Any]:
         # answers the exact same dataset.
         comparisons = []
         for model_a, model_b in combinations(request.models, 2):
-            result = mcnemar_test(passed_by_model[model_a], passed_by_model[model_b])
+            result = McNemarTest().run(
+                passed_by_model[model_a], passed_by_model[model_b]
+            )
             comparisons.append(
                 {
                     "model_a": model_a,

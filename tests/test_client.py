@@ -40,7 +40,13 @@ def test_extract_document_unsupported_type_returns_422():
 def test_benchmark_success(mock_runner_cls):
     mock_runner = MagicMock()
     mock_runner.run_grid_benchmark.return_value = [
-        {"chunk_size": 200, "avg_faithfulness": 1.0, "avg_relevance": 0.8}
+        {
+            "run_name": "chunk_200_overlap_20_phi3",
+            "chunk_size": 200,
+            "avg_faithfulness": 1.0,
+            "avg_relevance": 0.8,
+            "latency_p95": 1.2,
+        }
     ]
     mock_runner_cls.return_value = mock_runner
 
@@ -60,7 +66,18 @@ def test_benchmark_success(mock_runner_cls):
     data = response.json()
     assert data["status"] == "success"
     assert data["results"][0]["avg_faithfulness"] == 1.0
+    assert data["results"][0]["pareto"] is True
+    assert data["best_run"] == "chunk_200_overlap_20_phi3"
     mock_runner_cls.assert_called_once_with(experiment_name="test_exp")
+
+
+def test_extract_document_refuses_a_file_over_the_limit(monkeypatch):
+    monkeypatch.setattr("rag_benchmark_lab.api.MAX_UPLOAD_BYTES", 10)
+    response = client.post(
+        "/extract-document",
+        files={"file": ("kb.txt", b"x" * 11, "text/plain")},
+    )
+    assert response.status_code == 413
 
 
 @patch("rag_benchmark_lab.api.RAGBenchmarkRunner")
