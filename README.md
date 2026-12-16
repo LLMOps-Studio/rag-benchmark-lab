@@ -25,9 +25,10 @@ flowchart LR
     Summary -.->|log_metrics| MLflow[("📈 MLflow")]
 ```
 
-Each grid cell (`chunk_size` × `chunk_overlap` × `model`) becomes its own isolated ChromaDB collection so runs don't leak context into each other, and reports:
+Each grid cell (`chunk_size` × `chunk_overlap` × `model`) reads the ChromaDB collection of its text and chunk settings. The collection name comes from the sha256 of the text, `chunk_size` and `chunk_overlap`: runs do not mix contexts, and a second run on the same text and settings does not embed the chunks again. The report gives:
 
 - **Quality**: `avg_faithfulness`, `avg_relevance` (via `llmops_common.eval.evaluator.LLMEvaluator`)
+- **Judge**: `judge_model`, `judge_calls`, `judge_latency_p50`, `judge_latency_p95`, `judge_prompt_tokens`, `judge_completion_tokens`. Send `judge_model` with `/benchmark` to choose the judge; without it the lab uses the default model. The judge figures are a cost of the evaluation, apart from the model under test.
 - **Hardware profiling**: `avg_tps` (tokens/sec, derived from Ollama's `eval_count` / `eval_duration`), `avg_ttft_ms` (time-to-first-token, from `prompt_eval_duration`), and `vram_mb` (via `nvidia-smi`)
 - **Contract fields**: `context` / `response` from the run's last query, so downstream DAG nodes (e.g. `FaithfulnessRelevanceScorerNode` in LLMOps Studio) have real content to re-score rather than empty strings
 
@@ -37,6 +38,7 @@ Each grid cell (`chunk_size` × `chunk_overlap` × `model`) becomes its own isol
 |---|---|
 | `POST /benchmark` | Grid search over chunking/model combinations against ad-hoc test queries — exploratory tuning |
 | `POST /batch-evaluate` | Regression test against a fixed **golden dataset** (`data/benchmark/golden_dataset.json`, sourced from SQuAD v2.0 via `scripts/prepare_squad.py`), scores every answer with a configurable scorer (`contains`, `exact`, `label_set`, `regex`, `json_field`) and reports the pass rate with a Wilson 95% CI plus paired McNemar tests between models — this is the CI-style regression check |
+| `POST /retrieve` | The retrieval step alone: for each query, the `top_k` nearest chunks of the text. The collection of the text and chunk settings is made once and reused. The `retrieve` node of LLMOps Studio uses it to put a context into each dataset item. |
 
 ## Quick Start
 

@@ -59,6 +59,7 @@ def test_benchmark_success(mock_runner_cls):
             "chunk_sizes": [200],
             "chunk_overlaps": [20],
             "models": ["phi3:latest"],
+            "judge_model": "judge:1b",
         },
     )
 
@@ -68,7 +69,9 @@ def test_benchmark_success(mock_runner_cls):
     assert data["results"][0]["avg_faithfulness"] == 1.0
     assert data["results"][0]["pareto"] is True
     assert data["best_run"] == "chunk_200_overlap_20_phi3"
-    mock_runner_cls.assert_called_once_with(experiment_name="test_exp")
+    mock_runner_cls.assert_called_once_with(
+        experiment_name="test_exp", judge_model="judge:1b"
+    )
 
 
 def test_extract_document_refuses_a_file_over_the_limit(monkeypatch):
@@ -110,7 +113,7 @@ def test_batch_evaluate_computes_pass_rate(mock_pipeline_cls):
         {"answer": "The request is APPROVED under the policy."},
         {"answer": "I am not sure, it depends."},
     ]
-    mock_pipeline_cls.return_value = mock_pipeline
+    mock_pipeline_cls.for_corpus.return_value = mock_pipeline
 
     response = client.post(
         "/batch-evaluate",
@@ -145,7 +148,7 @@ def test_batch_evaluate_multi_model_reports_pairwise_comparison(mock_pipeline_cl
         {"answer": "The request is APPROVED under the policy."},  # qwen, q1
         {"answer": "I am not sure, it depends."},  # qwen, q2
     ]
-    mock_pipeline_cls.return_value = mock_pipeline
+    mock_pipeline_cls.for_corpus.return_value = mock_pipeline
 
     response = client.post(
         "/batch-evaluate",
@@ -205,7 +208,7 @@ def test_batch_evaluate_uses_configured_scorer_and_reports_ci(mock_pipeline_cls)
         {"answer": '{"intent": "refund", "confidence": 0.9}'},
         {"answer": '{"intent": "order_status"}'},
     ]
-    mock_pipeline_cls.return_value = mock_pipeline
+    mock_pipeline_cls.for_corpus.return_value = mock_pipeline
 
     response = client.post(
         "/batch-evaluate",

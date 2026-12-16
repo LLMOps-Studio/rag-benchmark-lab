@@ -1,5 +1,4 @@
 import os
-import uuid
 from itertools import combinations
 from typing import Any
 
@@ -44,6 +43,18 @@ class BenchmarkRequest(BaseModel):
     chunk_sizes: list[int]
     chunk_overlaps: list[int]
     models: list[str]
+    # Scores faithfulness and relevance; empty: the default model.
+    judge_model: str | None = None
+
+
+class RetrieveRequest(BaseModel):
+    """Chunks of a text for each query: the retrieval step alone."""
+
+    raw_text: str = Field(min_length=1)
+    queries: list[str] = Field(min_length=1, max_length=2000)
+    chunk_size: int = Field(default=300, ge=50, le=4000)
+    chunk_overlap: int = Field(default=30, ge=0, le=1000)
+    top_k: int = Field(default=2, ge=1, le=20)
 
 
 class BatchDatasetItem(BaseModel):
@@ -98,7 +109,10 @@ def run_benchmark(request: BenchmarkRequest) -> dict[str, Any]:
     evaluating Faithfulness and Relevance via the LLM-as-a-judge.
     """
     try:
-        runner = RAGBenchmarkRunner(experiment_name=request.experiment_name)
+        runner = RAGBenchmarkRunner(
+            experiment_name=request.experiment_name,
+            judge_model=request.judge_model,
+        )
 
         results = runner.run_grid_benchmark(
             raw_text=request.raw_text,
@@ -121,6 +135,30 @@ def run_benchmark(request: BenchmarkRequest) -> dict[str, Any]:
         raise HTTPException(
             status_code=500, detail=f"Benchmark execution failed: {e!s}"
         )
+
+
+@app.post("/retrieve", summary="Retrieve the chunks of a text for each query")
+def retrieve(request: RetrieveRequest) -> dict[str, Any]:
+    """The collection of the text and chunk settings is made once and reused."""
+    if request.chunk_overlap >= request.chunk_size:
+        raise HTTPException(
+            status_code=422, detail="chunk_overlap must be less than chunk_size"
+        )
+    try:
+        pipeline = RAGPipeline.for_corpus(
+            request.raw_text, request.chunk_size, request.chunk_overlap
+        )
+        pipeline.ingest_documents(
+            request.raw_text, request.chunk_size, request.chunk_overlap
+        )
+        results = [
+            {"query": query, "chunks": pipeline.retrieve(query, request.top_k)}
+            for query in request.queries
+        ]
+    # A Chroma failure is a clean 500 with the reason, not a crash.
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Retrieval failed: {e!s}")
+    return {"collection": pipeline.collection_name, "results": results}
 
 
 def _run_single_model_batch(
@@ -182,9 +220,10 @@ def run_batch_evaluation(request: BatchEvalRequest) -> dict[str, Any]:
     of models on their pass/fail results.
     """
     try:
-        # 1. Initialize isolated collection for this specific batch run
-        unique_collection = f"batch_{uuid.uuid4().hex[:8]}"
-        pipeline = RAGPipeline(collection_name=unique_collection)
+        # 1. The collection of this knowledge base and chunk settings
+        pipeline = RAGPipeline.for_corpus(
+            request.raw_text, request.chunk_size, request.chunk_overlap
+        )
 
         # 2. Ingest the golden knowledge base once, shared across all models
         pipeline.ingest_documents(
