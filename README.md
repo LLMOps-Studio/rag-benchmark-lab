@@ -87,3 +87,7 @@ Interact with it either directly via `curl`/the API docs at `http://localhost:80
 
 - Grid search runs sequentially — an N×M×K grid takes N×M×K sequential inference passes, no parallelism yet.
 - VRAM measurement via `nvidia-smi` assumes an NVIDIA GPU is present; it degrades to `0.0` silently otherwise (see `get_vram_usage_mb`).
+
+## License
+
+Evenbeam is licensed under the Apache License 2.0. Versions released before 2026-12-21 were published under the MIT License. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
