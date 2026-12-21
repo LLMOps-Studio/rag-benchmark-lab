@@ -47,3 +47,5 @@ pythonpath = ["src"]
 
 [tool.hatch.metadata]
 allow-direct-references = true
+[tool.hatch.build.targets.wheel]
+packages = ["src/rag_benchmark_lab"]
