@@ -1,7 +1,8 @@
 [project]
-name = "rag-benchmark-lab"
+name = "evenbeam-rag"
 version = "0.1.0"
-description = "RAG evaluation and benchmarking laboratory"
+description = "Evenbeam laboratory for RAG evaluation and benchmarking."
+license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [
   { name = "Muhammet Ali Varlik", email = "iletisim.muhammetalivarlik@gmail.com" }
@@ -17,7 +18,7 @@ dependencies = [
   "langchain-core>=0.2.10",
   "langchain-text-splitters>=0.2.0",
   "posthog<3.0.0",
-  "llmops-common",
+  "evenbeam-sdk",
   "pypdf>=4.0.0",
   "python-multipart>=0.0.9"
 ]
@@ -47,3 +48,5 @@ pythonpath = ["src"]
 
 [tool.hatch.metadata]
 allow-direct-references = true
+[tool.hatch.build.targets.wheel]
+packages = ["src/rag_benchmark_lab"]

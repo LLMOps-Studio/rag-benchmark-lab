@@ -1,15 +1,15 @@
 import hashlib
 from typing import Any
 
+from evenbeam_sdk.client.ollama_client import OllamaClient
+from evenbeam_sdk.vectorstore.chroma_client import ChromaClient
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from llmops_common.client.ollama_client import OllamaClient
-from llmops_common.vectorstore.chroma_client import ChromaClient
 
 
 class RAGPipeline:
     """
     Configurable RAG Pipeline to test different chunking strategies locally.
-    Uses shared llmops-common SDK components.
+    Uses shared evenbeam-sdk SDK components.
 
     for_corpus() names the collection after the sha256 of the text and the
     chunk settings. The same text with the same settings then uses the
