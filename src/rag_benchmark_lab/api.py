@@ -2,11 +2,11 @@ import os
 from itertools import combinations
 from typing import Any
 
+from evenbeam_sdk.observability.instrumentation import instrument_app
+from evenbeam_sdk.stats.proportions import WilsonScore
+from evenbeam_sdk.stats.significance import McNemarTest
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from llmops_common.observability.instrumentation import instrument_app
-from llmops_common.stats.proportions import WilsonScore
-from llmops_common.stats.significance import McNemarTest
 from pydantic import BaseModel, Field
 
 from rag_benchmark_lab.benchmark import RAGBenchmarkRunner

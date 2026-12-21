@@ -1,4 +1,4 @@
-name: rag-benchmark-lab
+name: evenbeam-rag
 
 channels:
   - conda-forge

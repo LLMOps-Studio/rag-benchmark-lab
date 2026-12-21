@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
-from llmops_common.eval.models import JudgeUsage
+from evenbeam_sdk.eval.models import JudgeUsage
 
 from rag_benchmark_lab.benchmark import RAGBenchmarkRunner
 
@@ -11,12 +11,12 @@ def mock_runner():
     """Fixture to mock MLflow interactions and sub-component dependencies."""
     with (
         patch(
-            "llmops_common.logging.mlflow_logger.MLflowLogger.__init__",
+            "evenbeam_sdk.logging.mlflow_logger.MLflowLogger.__init__",
             return_value=None,
         ),
-        patch("llmops_common.eval.evaluator.LLMEvaluator.__init__", return_value=None),
+        patch("evenbeam_sdk.eval.evaluator.LLMEvaluator.__init__", return_value=None),
         patch(
-            "llmops_common.client.ollama_client.OllamaClient.__init__",
+            "evenbeam_sdk.client.ollama_client.OllamaClient.__init__",
             return_value=None,
         ),
     ):

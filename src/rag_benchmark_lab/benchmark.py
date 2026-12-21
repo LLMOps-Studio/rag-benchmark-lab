@@ -2,11 +2,11 @@ import subprocess
 from typing import Any
 
 import mlflow
-from llmops_common.client.ollama_client import OllamaClient
-from llmops_common.eval.evaluator import LLMEvaluator
-from llmops_common.eval.models import JudgeUsage
-from llmops_common.logging.mlflow_logger import MLflowLogger
-from llmops_common.utils.timer import timing_context
+from evenbeam_sdk.client.ollama_client import OllamaClient
+from evenbeam_sdk.eval.evaluator import LLMEvaluator
+from evenbeam_sdk.eval.models import JudgeUsage
+from evenbeam_sdk.logging.mlflow_logger import MLflowLogger
+from evenbeam_sdk.utils.timer import timing_context
 
 from rag_benchmark_lab.pipeline import RAGPipeline
 
@@ -190,7 +190,7 @@ class RAGBenchmarkRunner:
                                 # from the model under test.
                                 **judge,
                                 # NOTE: previously omitted -> every downstream consumer
-                                # (e.g. FaithfulnessRelevanceScorerNode in llmops-studio) always
+                                # (e.g. FaithfulnessRelevanceScorerNode in evenbeam) always
                                 # received empty context/response strings. We surface the last
                                 # query's context/answer from this run so the DAG output contract
                                 # (context/response) is actually satisfied.

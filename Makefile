@@ -1,6 +1,6 @@
 .PHONY: setup env format lint test clean
 
-ENV_NAME = rag-benchmark-lab
+ENV_NAME = evenbeam-rag
 
 setup:
 	@echo "Creating micromamba environment..."
