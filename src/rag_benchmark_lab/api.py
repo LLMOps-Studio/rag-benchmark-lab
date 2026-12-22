@@ -21,7 +21,7 @@ MAX_UPLOAD_BYTES = 10_000_000
 app = FastAPI(
     title="RAG Benchmark Lab API",
     description="Standalone API for evaluating RAG pipeline configurations.",
-    version="0.1.0",
+    version="1.0.0",
 )
 instrument_app(app)
 
